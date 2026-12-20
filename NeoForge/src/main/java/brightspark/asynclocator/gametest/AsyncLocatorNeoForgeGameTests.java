@@ -20,7 +20,10 @@ import net.neoforged.neoforge.registries.RegisterEvent;
 
 public final class AsyncLocatorNeoForgeGameTests {
     private static final Map<String, Consumer<GameTestHelper>> TESTS = buildTests();
-    private static final Set<String> CHUNK_LOADING_TESTS = Set.of("locate_commands_complete_async");
+    private static final Set<String> CHUNK_LOADING_TESTS = Set.of(
+            "locate_commands_complete_async",
+            "orphaned_pending_map_relaunches_search",
+            "orphaned_merchant_map_is_resolved");
     private static final ResourceLocation EMPTY_STRUCTURE =
             ResourceLocation.parse(AsyncLocatorGameTestLogic.EMPTY_STRUCTURE);
 
@@ -61,6 +64,9 @@ public final class AsyncLocatorNeoForgeGameTests {
         tests.put(
                 "copied_pending_map_becomes_plain_map_when_search_failed",
                 AsyncLocatorGameTestLogic::copiedPendingMapBecomesPlainMapWhenSearchFailed);
+        tests.put(
+                "pending_map_in_chest_is_finished_when_chest_opens",
+                AsyncLocatorGameTestLogic::pendingMapInChestIsFinishedWhenChestOpens);
         tests.put(
                 "pending_merchant_offer_is_finished_while_trading",
                 AsyncLocatorGameTestLogic::pendingMerchantOfferIsFinishedWhileTrading);

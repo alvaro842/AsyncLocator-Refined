@@ -210,7 +210,7 @@ public class AsyncLocator {
         }
     }
 
-    private static void executeResultTask(Runnable task) {
+    public static void executeResultTask(Runnable task) {
         synchronized (AsyncLocator.class) {
             if (RESULT_EXECUTOR_SERVICE == null) {
                 if (EXECUTOR_STOPPED) {

@@ -74,6 +74,7 @@ import net.minecraft.world.level.storage.loot.functions.SetComponentsFunction;
 import net.minecraft.world.level.storage.loot.functions.SetNameFunction;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
 import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Game test worlds are superflat with structure generation disabled, so
@@ -563,21 +564,19 @@ public final class AsyncLocatorGameTestLogic {
         ItemStack copyB = original.copy();
         player.getInventory().setItem(0, copyA);
         player.getInventory().setItem(1, copyB);
-        UUID id = CommonLogic.getTrackingUUID(original);
-        PendingMaps.recordFound(
-                id, helper.getLevel(), helper.absolutePos(new BlockPos(1, 1, 1)), 2, MapDecorationTypes.RED_X, null);
+        trackFinishedSearch(helper, CommonLogic.getTrackingUUID(original), helper.absolutePos(new BlockPos(1, 1, 1)));
 
-        PendingMaps.observe(player);
-
-        helper.assertFalse(
-                CommonLogic.isEmptyPendingMap(copyA) || CommonLogic.isEmptyPendingMap(copyB),
-                Component.literal("Expected both copies to be finished"));
-        MapId mapIdA = copyA.get(DataComponents.MAP_ID);
-        MapId mapIdB = copyB.get(DataComponents.MAP_ID);
-        helper.assertTrue(
-                mapIdA != null && mapIdA.equals(mapIdB),
-                Component.literal("Expected both copies to share the finished map id"));
-        helper.succeed();
+        helper.succeedWhen(() -> {
+            PendingMaps.observe(player, player.containerMenu);
+            helper.assertFalse(
+                    CommonLogic.isEmptyPendingMap(copyA) || CommonLogic.isEmptyPendingMap(copyB),
+                    Component.literal("Expected both copies to be finished"));
+            MapId mapIdA = copyA.get(DataComponents.MAP_ID);
+            MapId mapIdB = copyB.get(DataComponents.MAP_ID);
+            helper.assertTrue(
+                    mapIdA != null && mapIdA.equals(mapIdB) && helper.getLevel().getMapData(mapIdA) != null,
+                    Component.literal("Expected both copies to share the finished map"));
+        });
     }
 
     public static void copiedPendingMapBecomesPlainMapWhenSearchFailed(GameTestHelper helper) {
@@ -585,16 +584,47 @@ public final class AsyncLocatorGameTestLogic {
         ItemStack original = CommonLogic.createManagedMap();
         ItemStack copy = original.copy();
         player.getInventory().setItem(0, copy);
-        UUID id = CommonLogic.getTrackingUUID(original);
-        PendingMaps.recordFailed(id);
+        trackFinishedSearch(helper, CommonLogic.getTrackingUUID(original), null);
 
-        PendingMaps.observe(player);
+        helper.succeedWhen(() -> {
+            PendingMaps.observe(player, player.containerMenu);
+            ItemStack slotStack = player.getInventory().getItem(0);
+            helper.assertTrue(
+                    slotStack.is(Items.MAP) && !CommonLogic.isEmptyPendingMap(slotStack),
+                    Component.literal("Expected the failed pending map copy to become a plain map"));
+        });
+    }
 
-        ItemStack slotStack = player.getInventory().getItem(0);
-        helper.assertTrue(
-                slotStack.is(Items.MAP) && !CommonLogic.isEmptyPendingMap(slotStack),
-                Component.literal("Expected the failed pending map copy to become a plain map"));
-        helper.succeed();
+    public static void pendingMapInChestIsFinishedWhenChestOpens(GameTestHelper helper) {
+        BlockPos chestPos = new BlockPos(1, 2, 1);
+        helper.setBlock(new BlockPos(1, 1, 1), Blocks.STONE);
+        helper.setBlock(chestPos, Blocks.CHEST);
+        ChestBlockEntity chest = helper.getBlockEntity(chestPos, ChestBlockEntity.class);
+        ItemStack copy = CommonLogic.createManagedMap();
+        chest.setItem(0, copy);
+        AtomicBoolean searchFinished = new AtomicBoolean();
+        PendingMaps.track(
+                helper.getLevel(),
+                CommonLogic.getTrackingUUID(copy),
+                2,
+                MapDecorationTypes.RED_X,
+                completedSearch(helper, helper.absolutePos(new BlockPos(1, 1, 1))),
+                located -> searchFinished.set(true));
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(
+                        searchFinished.get(), Component.literal("Expected the search result to be recorded")))
+                .thenExecute(() -> {
+                    helper.assertTrue(
+                            CommonLogic.isEmptyPendingMap(chest.getItem(0)),
+                            Component.literal("Expected the copy to stay pending until it is seen"));
+                    player.openMenu(chest);
+                    helper.assertFalse(
+                            CommonLogic.isEmptyPendingMap(chest.getItem(0)),
+                            Component.literal("Expected the copy to be finished as soon as the chest opens"));
+                })
+                .thenSucceed();
     }
 
     public static void pendingMerchantOfferIsFinishedWhileTrading(GameTestHelper helper) {
@@ -605,21 +635,18 @@ public final class AsyncLocatorGameTestLogic {
         MerchantOffer offer = new MerchantOffer(
                 new ItemCost(Items.EMERALD, 13), Optional.of(new ItemCost(Items.COMPASS)), mapStack, 12, 5, 0.2F);
         villager.getOffers().add(offer);
-        ServerPlayer player = helper.makeMockServerPlayerInLevel();
-        villager.setTradingPlayer(player);
-        villager.openTradingScreen(player, Component.literal("t"), 1);
-        PendingMaps.recordFound(
-                id, helper.getLevel(), helper.absolutePos(new BlockPos(1, 1, 1)), 2, MapDecorationTypes.RED_X, null);
+        trackFinishedSearch(helper, id, helper.absolutePos(new BlockPos(1, 1, 1)));
+        ServerPlayer player = tradingPlayer(helper, villager);
 
-        PendingMaps.observe(player);
-
-        helper.assertFalse(
-                CommonLogic.isEmptyPendingMap(offer.getResult()),
-                Component.literal("Expected the pending offer result to be finished while trading"));
-        helper.assertTrue(
-                offer.getResult().get(DataComponents.MAP_ID) != null,
-                Component.literal("Expected the finished offer result to have a map id"));
-        helper.succeed();
+        helper.succeedWhen(() -> {
+            PendingMaps.observe(player, player.containerMenu);
+            helper.assertFalse(
+                    CommonLogic.isEmptyPendingMap(offer.getResult()),
+                    Component.literal("Expected the pending offer result to be finished while trading"));
+            helper.assertTrue(
+                    offer.getResult().get(DataComponents.MAP_ID) != null,
+                    Component.literal("Expected the finished offer result to have a map id"));
+        });
     }
 
     public static void orphanedPendingMapRelaunchesSearch(GameTestHelper helper) {
@@ -636,13 +663,13 @@ public final class AsyncLocatorGameTestLogic {
                 .writeTo(pendingMap);
         player.getInventory().setItem(0, pendingMap);
 
-        PendingMaps.observe(player);
+        PendingMaps.observe(player, player.containerMenu);
         helper.assertTrue(
                 CommonLogic.isEmptyPendingMap(player.getInventory().getItem(0)),
                 Component.literal("Expected the orphaned map to wait for a relaunched search"));
 
         helper.succeedWhen(() -> {
-            PendingMaps.observe(player);
+            PendingMaps.observe(player, player.containerMenu);
             ItemStack slotStack = player.getInventory().getItem(0);
             helper.assertTrue(
                     slotStack.is(Items.MAP) && !CommonLogic.isEmptyPendingMap(slotStack),
@@ -655,7 +682,7 @@ public final class AsyncLocatorGameTestLogic {
         player.getInventory().setItem(0, CommonLogic.createManagedMap());
         player.getInventory().setItem(1, CommonLogic.createEmptyMap());
 
-        PendingMaps.observe(player);
+        PendingMaps.observe(player, player.containerMenu);
 
         helper.assertTrue(
                 player.getInventory().getItem(0).is(Items.MAP),
@@ -682,18 +709,16 @@ public final class AsyncLocatorGameTestLogic {
         MerchantOffer offer = new MerchantOffer(
                 new ItemCost(Items.EMERALD, 13), Optional.of(new ItemCost(Items.COMPASS)), mapStack, 12, 5, 0.2F);
         villager.getOffers().add(offer);
-        ServerPlayer player = helper.makeMockServerPlayerInLevel();
-        villager.setTradingPlayer(player);
-        villager.openTradingScreen(player, Component.literal("t"), 1);
+        ServerPlayer player = tradingPlayer(helper, villager);
 
         // Results are delivered on a later tick, so a relaunched search must still be pending here
-        PendingMaps.observe(player);
+        PendingMaps.observe(player, player.containerMenu);
         helper.assertTrue(
                 CommonLogic.isEmptyPendingMap(offer.getResult()) && !offer.isOutOfStock(),
                 Component.literal("Expected the orphaned offer to wait for a relaunched search"));
 
         helper.succeedWhen(() -> {
-            PendingMaps.observe(player);
+            PendingMaps.observe(player, player.containerMenu);
             helper.assertTrue(
                     !CommonLogic.isEmptyPendingMap(offer.getResult()) && offer.isOutOfStock(),
                     Component.literal("Expected the orphaned offer to be invalidated and out of stock"));
@@ -789,17 +814,16 @@ public final class AsyncLocatorGameTestLogic {
 
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
         player.getInventory().setItem(0, pendingMap);
-        PendingMaps.recordFound(
-                id, helper.getLevel(), helper.absolutePos(new BlockPos(1, 1, 1)), 2, MapDecorationTypes.RED_X, null);
+        trackFinishedSearch(helper, id, helper.absolutePos(new BlockPos(1, 1, 1)));
 
-        PendingMaps.observe(player);
-
-        helper.assertTrue(
-                Component.literal("Datapack Map").equals(pendingMap.get(DataComponents.ITEM_NAME)),
-                Component.literal("Stored set_components name was not applied by finalization"));
-        helper.assertFalse(
-                CommonLogic.isEmptyPendingMap(pendingMap), Component.literal("Expected the map to be finished"));
-        helper.succeed();
+        helper.succeedWhen(() -> {
+            PendingMaps.observe(player, player.containerMenu);
+            helper.assertFalse(
+                    CommonLogic.isEmptyPendingMap(pendingMap), Component.literal("Expected the map to be finished"));
+            helper.assertTrue(
+                    Component.literal("Datapack Map").equals(pendingMap.get(DataComponents.ITEM_NAME)),
+                    Component.literal("Stored set_components name was not applied by finalization"));
+        });
     }
 
     public static void pendingMapCannotBePickedUp(GameTestHelper helper) {
@@ -933,6 +957,28 @@ public final class AsyncLocatorGameTestLogic {
             helper.assertTrue(dolphin.isAlive(), Component.literal("Expected the dolphin to still be alive"));
             helper.succeed();
         });
+    }
+
+    private static ServerPlayer tradingPlayer(GameTestHelper helper, Villager villager) {
+        villager.setNoAi(true);
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        player.setPos(villager.position().add(1.5, 0, 0));
+        villager.setTradingPlayer(player);
+        villager.openTradingScreen(player, Component.literal("t"), 1);
+        return player;
+    }
+
+    private static AsyncLocator.LocateTask<BlockPos> completedSearch(GameTestHelper helper, @Nullable BlockPos found) {
+        return new AsyncLocator.LocateTask<>(
+                helper.getLevel().getServer(),
+                CompletableFuture.completedFuture(found),
+                CompletableFuture.completedFuture(null));
+    }
+
+    // Records a finished search the way a real one is
+    private static void trackFinishedSearch(GameTestHelper helper, UUID id, @Nullable BlockPos found) {
+        PendingMaps.track(
+                helper.getLevel(), id, 2, MapDecorationTypes.RED_X, completedSearch(helper, found), located -> {});
     }
 
     private static boolean containsPendingMap(ChestBlockEntity chest) {

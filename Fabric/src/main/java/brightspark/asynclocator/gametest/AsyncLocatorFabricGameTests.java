@@ -86,11 +86,16 @@ public final class AsyncLocatorFabricGameTests {
     }
 
     @GameTest(structure = EMPTY_STRUCTURE, maxTicks = MAX_TICKS)
+    public void pendingMapInChestIsFinishedWhenChestOpens(GameTestHelper helper) {
+        AsyncLocatorGameTestLogic.pendingMapInChestIsFinishedWhenChestOpens(helper);
+    }
+
+    @GameTest(structure = EMPTY_STRUCTURE, maxTicks = MAX_TICKS)
     public void pendingMerchantOfferIsFinishedWhileTrading(GameTestHelper helper) {
         AsyncLocatorGameTestLogic.pendingMerchantOfferIsFinishedWhileTrading(helper);
     }
 
-    @GameTest(structure = EMPTY_STRUCTURE, maxTicks = MAX_TICKS)
+    @GameTest(structure = EMPTY_STRUCTURE, maxTicks = CHUNK_LOADING_MAX_TICKS)
     public void orphanedPendingMapRelaunchesSearch(GameTestHelper helper) {
         AsyncLocatorGameTestLogic.orphanedPendingMapRelaunchesSearch(helper);
     }
@@ -100,7 +105,7 @@ public final class AsyncLocatorFabricGameTests {
         AsyncLocatorGameTestLogic.pendingMapWithoutSearchSettingsBecomesPlainMap(helper);
     }
 
-    @GameTest(structure = EMPTY_STRUCTURE, maxTicks = MAX_TICKS)
+    @GameTest(structure = EMPTY_STRUCTURE, maxTicks = CHUNK_LOADING_MAX_TICKS)
     public void orphanedMerchantMapIsResolved(GameTestHelper helper) {
         AsyncLocatorGameTestLogic.orphanedMerchantMapIsResolved(helper);
     }
