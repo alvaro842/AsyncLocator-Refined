@@ -7,7 +7,6 @@ import brightspark.asynclocator.platform.Services;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
-import net.minecraft.core.HolderSet;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -28,6 +27,7 @@ import org.jetbrains.annotations.Nullable;
 
 public class MerchantLogic {
     private static final int MAP_SCALE = 2;
+    private static final int SEARCH_RADIUS = 100;
 
     private MerchantLogic() {}
 
@@ -107,56 +107,7 @@ public class MerchantLogic {
             int maxUses,
             int villagerXp,
             TagKey<Structure> destination) {
-        return updateMapAsyncInternal(
-                pTrader,
-                emeraldCost,
-                displayNameKey,
-                destinationTypeHolder,
-                maxUses,
-                villagerXp,
-                (level, merchant, mapStack) -> {
-                    new MapSearch(
-                                    level.dimension(),
-                                    merchant.blockPosition(),
-                                    destination,
-                                    100,
-                                    true,
-                                    MAP_SCALE,
-                                    destinationTypeHolder)
-                            .writeTo(mapStack);
-                    return AsyncLocator.locate(level, destination, merchant.blockPosition(), 100, true);
-                });
-    }
-
-    public static MerchantOffer updateMapAsync(
-            Entity pTrader,
-            int emeraldCost,
-            String displayNameKey,
-            Holder<MapDecorationType> destinationTypeHolder,
-            int maxUses,
-            int villagerXp,
-            HolderSet<Structure> structureSet) {
-        return updateMapAsyncInternal(
-                pTrader,
-                emeraldCost,
-                displayNameKey,
-                destinationTypeHolder,
-                maxUses,
-                villagerXp,
-                (level, merchant, mapStack) -> AsyncLocator.locate(
-                                level, structureSet, merchant.blockPosition(), 100, true)
-                        .thenApplyOffThread(pair -> pair == null ? null : pair.getFirst()));
-    }
-
-    private static MerchantOffer updateMapAsyncInternal(
-            Entity trader,
-            int emeraldCost,
-            String displayNameKey,
-            Holder<MapDecorationType> destinationTypeHolder,
-            int maxUses,
-            int villagerXp,
-            MapUpdateTask task) {
-        if (trader instanceof AbstractVillager merchant && trader.level() instanceof ServerLevel serverLevel) {
+        if (pTrader instanceof AbstractVillager merchant && pTrader.level() instanceof ServerLevel serverLevel) {
             // Keep the pending result unpersisted until the locate succeeds
             ItemStack mapStack = CommonLogic.createMerchantMap();
             if (displayNameKey != null && !displayNameKey.isEmpty()) {
@@ -166,6 +117,16 @@ public class MerchantLogic {
                         Component.translatable(displayNameKey),
                         serverLevel.registryAccess());
             }
+            BlockPos origin = merchant.blockPosition();
+            new MapSearch(
+                            serverLevel.dimension(),
+                            origin,
+                            destination,
+                            SEARCH_RADIUS,
+                            true,
+                            MAP_SCALE,
+                            destinationTypeHolder)
+                    .writeTo(mapStack);
             ALConstants.logDebug("Created pending merchant map offer");
 
             PendingMaps.track(
@@ -173,7 +134,7 @@ public class MerchantLogic {
                     CommonLogic.getTrackingUUID(mapStack),
                     MAP_SCALE,
                     destinationTypeHolder,
-                    task.apply(serverLevel, merchant, mapStack),
+                    AsyncLocator.locate(serverLevel, destination, origin, SEARCH_RADIUS, true),
                     located -> handleLocationFound(serverLevel, merchant, mapStack, destinationTypeHolder, located));
 
             // Create the offer immediately. Finalization assigns the real map id on success
@@ -186,9 +147,5 @@ public class MerchantLogic {
                     AbstractVillager.class.getSimpleName());
             return null;
         }
-    }
-
-    public interface MapUpdateTask {
-        AsyncLocator.LocateTask<BlockPos> apply(ServerLevel level, AbstractVillager merchant, ItemStack mapStack);
     }
 }
