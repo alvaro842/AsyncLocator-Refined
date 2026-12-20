@@ -80,7 +80,7 @@ public class FabricExplorationMapFunctionLogicHelper implements ExplorationMapFu
             }
 
             if (!found) {
-                ALConstants.logWarn(
+                ALConstants.logDebug(
                         "Could not find map with UUID {} in container {} at {}",
                         targetId,
                         be.getClass().getSimpleName(),
@@ -88,7 +88,7 @@ public class FabricExplorationMapFunctionLogicHelper implements ExplorationMapFu
             }
             return found;
         } else {
-            ALConstants.logWarn(
+            ALConstants.logDebug(
                     "No Container at inventory position {} in level {}",
                     inventoryPos,
                     level.dimension().location());

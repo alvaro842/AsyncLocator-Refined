@@ -106,7 +106,7 @@ public class NeoForgeExplorationMapFunctionLogicHelper implements ExplorationMap
                     }
                 }
                 if (!found) {
-                    ALConstants.logWarn(
+                    ALConstants.logDebug(
                             "Could not find map with UUID {} in {} at {}",
                             targetId,
                             be.getClass().getSimpleName(),
@@ -114,14 +114,14 @@ public class NeoForgeExplorationMapFunctionLogicHelper implements ExplorationMap
                 }
                 return found;
             } else {
-                ALConstants.logWarn(
+                ALConstants.logDebug(
                         "Couldn't find item handler capability on block entity {} at {}",
                         be.getClass().getSimpleName(),
                         inventoryPos);
                 return false;
             }
         } else {
-            ALConstants.logWarn(
+            ALConstants.logDebug(
                     "Couldn't find block entity at inventory position {} in level {}",
                     inventoryPos,
                     level.dimension().location());

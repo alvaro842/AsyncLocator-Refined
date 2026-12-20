@@ -1,5 +1,6 @@
 package brightspark.asynclocator.logic;
 
+import brightspark.asynclocator.ALConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -29,7 +30,12 @@ public record MapSearch(
 
     public void writeTo(ItemStack stack) {
         ResourceKey<MapDecorationType> decorationKey = decoration.unwrapKey().orElse(null);
-        if (decorationKey == null) return;
+        if (decorationKey == null) {
+            ALConstants.logWarn(
+                    "Map decoration {} is not registered - this pending map cannot rerun its search if it's lost",
+                    decoration);
+            return;
+        }
         CompoundTag search = new CompoundTag();
         search.putString("dimension", dimension.location().toString());
         search.putIntArray("origin", new int[] {origin.getX(), origin.getY(), origin.getZ()});
