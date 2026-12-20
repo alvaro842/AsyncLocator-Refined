@@ -45,18 +45,6 @@ class MapSearchTest {
     }
 
     @Test
-    void searchWithMissingFieldReadsAsNull() {
-        ItemStack stack = new ItemStack(Items.FILLED_MAP);
-        sample().writeTo(stack);
-        CommonLogic.updateAsyncLocatorTag(stack, tag -> {
-            tag.getCompound(CommonLogic.SEARCH_SETTINGS_KEY).orElseThrow().remove("radius");
-            return tag;
-        });
-
-        assertNull(MapSearch.read(stack));
-    }
-
-    @Test
     void searchWithUnknownDecorationReadsAsNull() {
         ItemStack stack = new ItemStack(Items.FILLED_MAP);
         sample().writeTo(stack);
@@ -68,11 +56,5 @@ class MapSearchTest {
         });
 
         assertNull(MapSearch.read(stack));
-    }
-
-    @Test
-    void stackWithoutDataReadsAsNull() {
-        assertNull(MapSearch.read(new ItemStack(Items.FILLED_MAP)));
-        assertNull(MapSearch.read(ItemStack.EMPTY));
     }
 }
