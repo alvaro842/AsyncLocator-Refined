@@ -48,6 +48,12 @@ public final class LocateChunkTickets {
             level.getChunkSource().addTicketWithRadius(TICKET_TYPE, pos, radius);
         }
 
+        void dropTicket() {
+            if (HOLDERS.getOrDefault(this, 0) <= 1) {
+                level.getChunkSource().removeTicketWithRadius(TICKET_TYPE, pos, radius);
+            }
+        }
+
         void release() {
             boolean[] lastHolder = {false};
             HOLDERS.computeIfPresent(this, (hold, holders) -> {

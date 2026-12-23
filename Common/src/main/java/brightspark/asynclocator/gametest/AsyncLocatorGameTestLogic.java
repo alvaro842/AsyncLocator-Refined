@@ -18,6 +18,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
@@ -617,6 +618,43 @@ public final class AsyncLocatorGameTestLogic {
         });
     }
 
+    public static void timedOutPendingMapGivesUpAfterThreeTimeouts(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        ItemStack pendingMap = CommonLogic.createManagedMap();
+        UUID id = CommonLogic.getTrackingUUID(pendingMap);
+        player.getInventory().setItem(0, pendingMap);
+        AtomicBoolean reportedFailure = new AtomicBoolean();
+        AtomicBoolean timeoutsRecorded = new AtomicBoolean();
+        trackTimedOutSearch(helper, id, reportedFailure);
+        trackTimedOutSearch(helper, id, reportedFailure);
+        // This result is reported after both timeouts
+        PendingMaps.track(
+                helper.getLevel(),
+                UUID.randomUUID(),
+                2,
+                MapDecorationTypes.RED_X,
+                completedSearch(helper, null),
+                located -> timeoutsRecorded.set(true));
+
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(
+                        timeoutsRecorded.get(), Component.literal("Expected the timeouts to be recorded")))
+                .thenExecute(() -> {
+                    PendingMaps.observe(player, player.containerMenu);
+                    helper.assertTrue(
+                            CommonLogic.isEmptyPendingMap(player.getInventory().getItem(0)) && !reportedFailure.get(),
+                            Component.literal("Expected the map to stay pending after two timeouts"));
+                    trackTimedOutSearch(helper, id, reportedFailure);
+                })
+                .thenWaitUntil(() -> {
+                    PendingMaps.observe(player, player.containerMenu);
+                    helper.assertTrue(
+                            player.getInventory().getItem(0).is(Items.MAP) && reportedFailure.get(),
+                            Component.literal("Expected the map to become a plain map after three timeouts"));
+                })
+                .thenSucceed();
+    }
+
     public static void pendingMapInChestIsFinishedWhenChestOpens(GameTestHelper helper) {
         BlockPos chestPos = new BlockPos(1, 2, 1);
         helper.setBlock(new BlockPos(1, 1, 1), Blocks.STONE);
@@ -1001,6 +1039,19 @@ public final class AsyncLocatorGameTestLogic {
     private static void trackFinishedSearch(GameTestHelper helper, UUID id, @Nullable BlockPos found) {
         PendingMaps.track(
                 helper.getLevel(), id, 2, MapDecorationTypes.RED_X, completedSearch(helper, found), located -> {});
+    }
+
+    private static void trackTimedOutSearch(GameTestHelper helper, UUID id, AtomicBoolean reportedFailure) {
+        PendingMaps.track(
+                helper.getLevel(),
+                id,
+                2,
+                MapDecorationTypes.RED_X,
+                new AsyncLocator.LocateTask<>(
+                        helper.getLevel().getServer(),
+                        CompletableFuture.failedFuture(new TimeoutException()),
+                        CompletableFuture.completedFuture(null)),
+                located -> reportedFailure.set(located == null));
     }
 
     private static boolean containsPendingMap(ChestBlockEntity chest) {

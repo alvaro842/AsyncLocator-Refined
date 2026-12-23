@@ -86,6 +86,11 @@ public final class AsyncLocatorFabricGameTests {
     }
 
     @GameTest(structure = EMPTY_STRUCTURE, maxTicks = MAX_TICKS)
+    public void timedOutPendingMapGivesUpAfterThreeTimeouts(GameTestHelper helper) {
+        AsyncLocatorGameTestLogic.timedOutPendingMapGivesUpAfterThreeTimeouts(helper);
+    }
+
+    @GameTest(structure = EMPTY_STRUCTURE, maxTicks = MAX_TICKS)
     public void pendingMapInChestIsFinishedWhenChestOpens(GameTestHelper helper) {
         AsyncLocatorGameTestLogic.pendingMapInChestIsFinishedWhenChestOpens(helper);
     }

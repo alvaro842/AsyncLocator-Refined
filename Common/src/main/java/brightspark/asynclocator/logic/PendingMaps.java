@@ -11,9 +11,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
-import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
@@ -48,6 +46,8 @@ public final class PendingMaps {
     private static final long MAX_RESULTS = 50_000; // ~100 bytes each one
     // A preview is only needed until the first copy of its map is finished
     private static final long MAX_PREVIEW_BYTES = 64L * 1024 * 1024;
+    private static final long TIMEOUT_RETRY_NANOS = TimeUnit.MINUTES.toNanos(5);
+    private static final int MAX_TIMEOUTS = 3;
     private static final Duration PREVIEW_LIFETIME = Duration.ofMinutes(10);
     private static final Failed FAILED = new Failed();
 
@@ -63,8 +63,8 @@ public final class PendingMaps {
 
     public record Failed() implements Outcome {}
 
-    // Queue full or shut down: retry after retryAtNanos
-    public record Busy(long retryAtNanos) implements Outcome {}
+    // Queue full, shut down or timed out: retry after retryAtNanos
+    public record Busy(long retryAtNanos, int timeouts) implements Outcome {}
 
     public enum Resolution {
         WAITING,
@@ -105,13 +105,28 @@ public final class PendingMaps {
                 .thenApplyOffThread(pos -> LocatedMap.prepare(level, pos, scale))
                 .handleOnServerThread((located, throwable) -> {
                     if (throwable != null && isRetryableRejection(throwable)) {
-
                         ALConstants.logDebug("Pending map locate was rejected - will retry on next observation");
-                        RESULTS.put(id, new Busy(System.nanoTime() + BUSY_RETRY_NANOS));
+                        RESULTS.put(id, new Busy(System.nanoTime() + BUSY_RETRY_NANOS, timeouts(id)));
                         LIVE.remove(id);
                         return;
                     }
-                    if (throwable != null) {
+                    boolean timedOut = throwable != null && AsyncLocator.isTimedOut(throwable);
+                    if (timedOut) {
+                        int timeouts = timeouts(id) + 1;
+                        if (timeouts < MAX_TIMEOUTS) {
+                            ALConstants.logInfo(
+                                    "Search {} of {} for pending map {} timed out - will retry later",
+                                    timeouts,
+                                    MAX_TIMEOUTS,
+                                    id);
+                            RESULTS.put(id, new Busy(System.nanoTime() + TIMEOUT_RETRY_NANOS, timeouts));
+                            LIVE.remove(id);
+                            return;
+                        }
+                        ALConstants.logWarn(
+                                "Giving up on pending map {}: its search timed out {} times", id, MAX_TIMEOUTS);
+                    }
+                    if (throwable != null && !timedOut) {
                         ALConstants.logError(throwable, "Pending map locate failed");
                     }
                     if (throwable == null && located != null) {
@@ -123,6 +138,10 @@ public final class PendingMaps {
                     LIVE.remove(id);
                     onResult.accept(throwable == null ? located : null);
                 });
+    }
+
+    private static int timeouts(UUID id) {
+        return RESULTS.getIfPresent(id) instanceof Busy busy ? busy.timeouts() : 0;
     }
 
     public static void reset() {
@@ -223,11 +242,8 @@ public final class PendingMaps {
     }
 
     private static boolean isRetryableRejection(Throwable throwable) {
-        while (throwable instanceof CompletionException || throwable instanceof ExecutionException) {
-            if (throwable.getCause() == null) return false;
-            throwable = throwable.getCause();
-        }
-        return throwable instanceof RejectedExecutionException || throwable instanceof CancellationException;
+        Throwable cause = AsyncLocator.unwrap(throwable);
+        return cause instanceof RejectedExecutionException || cause instanceof CancellationException;
     }
 
     public static void onPlayerTick(ServerPlayer player) {

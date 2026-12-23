@@ -65,6 +65,9 @@ public final class AsyncLocatorNeoForgeGameTests {
                 "copied_pending_map_becomes_plain_map_when_search_failed",
                 AsyncLocatorGameTestLogic::copiedPendingMapBecomesPlainMapWhenSearchFailed);
         tests.put(
+                "timed_out_pending_map_gives_up_after_three_timeouts",
+                AsyncLocatorGameTestLogic::timedOutPendingMapGivesUpAfterThreeTimeouts);
+        tests.put(
                 "pending_map_in_chest_is_finished_when_chest_opens",
                 AsyncLocatorGameTestLogic::pendingMapInChestIsFinishedWhenChestOpens);
         tests.put(

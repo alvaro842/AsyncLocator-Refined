@@ -6,6 +6,8 @@ import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.LongAdder;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -26,29 +28,51 @@ import org.jetbrains.annotations.Nullable;
 public final class LocateChunkLoader {
     static final int MAX_ATTEMPTS = 8;
 
+    /*
+     * A busy chunk system can make a chunk wait well over a minute to deliver, so the limit
+     * is long. Its only purpose is to avoid a chunk that never arrives from holding a
+     * search slot forever. It applies to one chunk, not the whole search.
+     */
+    static final Limits LIMITS = new Limits(MAX_ATTEMPTS, TimeUnit.SECONDS.toMillis(60), TimeUnit.MINUTES.toMillis(4));
+
+    // Lets the chunk system see the ticket go before it is added back. Without a pause both changes cancel out
+    private static final long TICKET_DROP_PAUSE_MILLIS = 250L;
+
     private static final ThreadLocal<Hold> HELD = new ThreadLocal<>();
     private static final LongAdder LOADED = new LongAdder();
     private static final LongAdder RETRIED = new LongAdder();
     private static final LongAdder FALLBACKS = new LongAdder();
+    private static final LongAdder SLOW = new LongAdder();
+
+    record Limits(int maxAttempts, long renewAfterMillis, long timeoutMillis) {}
+
+    public static final class ChunkTimeoutException extends RuntimeException {
+        ChunkTimeoutException(long timeoutMillis) {
+            super("A chunk needed by the search did not load within " + timeoutMillis / 1000 + "s");
+        }
+    }
+
     /**
      * Chunk load counters since the start.
      *
      * loaded: loaded by a locate worker,
      * retried: requested again because the chunk was unloaded before it was ready
      * fallbacks: chunks left to vanilla's blocking load after MAX_ATTEMPTS requests
+     * slow: chunks slow enough to need a new ticket.
      */
-    public record Stats(long loaded, long retried, long fallbacks) {}
+    public record Stats(long loaded, long retried, long fallbacks, long slow) {}
 
     private LocateChunkLoader() {}
 
     public static Stats stats() {
-        return new Stats(LOADED.sum(), RETRIED.sum(), FALLBACKS.sum());
+        return new Stats(LOADED.sum(), RETRIED.sum(), FALLBACKS.sum(), SLOW.sum());
     }
 
     static void resetStats() {
         LOADED.reset();
         RETRIED.reset();
         FALLBACKS.reset();
+        SLOW.reset();
     }
 
     // Returns null when the caller should use the vanilla path
@@ -72,7 +96,8 @@ public final class LocateChunkLoader {
                             return chunkCache.asynclocator$getChunkFutureMainThread(x, z, status, true);
                         })
                         .thenCompose(Function.identity()),
-                MAX_ATTEMPTS);
+                () -> dropTicket(server, hold),
+                LIMITS);
         if (chunk == null) {
             ALConstants.logDebug(
                     "Chunk [{}, {}] was not available after {} attempts: loading it on the server thread",
@@ -121,11 +146,38 @@ public final class LocateChunkLoader {
         return result;
     }
 
-    static <T> @Nullable T await(Supplier<CompletableFuture<ChunkResult<T>>> request, int maxAttempts) {
-        for (int attempt = 0; attempt < maxAttempts; attempt++) {
+    /*
+     * The next request adds the ticket again, so the chunk system starts over if it lost the load. It mustn't wait
+     * for the server thread. The time limit must also hold while the server is frozen
+     */
+    private static void dropTicket(MinecraftServer server, Hold hold) {
+        runOnServerThread(server, hold::dropTicket, "drop the ticket of", hold);
+        try {
+            Thread.sleep(TICKET_DROP_PAUSE_MILLIS);
+        } catch (InterruptedException exception) {
+            throw interrupted();
+        }
+    }
+
+    static <T> @Nullable T await(
+            Supplier<CompletableFuture<ChunkResult<T>>> request, Runnable dropTicket, Limits limits) {
+        long start = System.nanoTime();
+        boolean slow = false;
+        for (int attempt = 0; attempt < limits.maxAttempts(); attempt++) {
             LocateCancellation.check();
             if (attempt > 0) RETRIED.increment();
-            T value = awaitResult(request.get()).orElse(null);
+            CompletableFuture<ChunkResult<T>> future = request.get();
+            ChunkResult<T> result;
+            while ((result = awaitResult(future, remainingMillis(start, limits))) == null) {
+                if (!slow) SLOW.increment();
+                slow = true;
+                if (elapsedMillis(start) >= limits.timeoutMillis()) {
+                    throw new ChunkTimeoutException(limits.timeoutMillis());
+                }
+                dropTicket.run();
+                future = request.get();
+            }
+            T value = result.orElse(null);
             if (value != null) {
                 LOADED.increment();
                 return value;
@@ -135,15 +187,28 @@ public final class LocateChunkLoader {
         return null;
     }
 
-    private static <T> ChunkResult<T> awaitResult(CompletableFuture<ChunkResult<T>> future) {
+    private static long elapsedMillis(long startNanos) {
+        return TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
+    }
+
+    private static long remainingMillis(long startNanos, Limits limits) {
+        return Math.clamp(limits.timeoutMillis() - elapsedMillis(startNanos), 0, limits.renewAfterMillis());
+    }
+
+    private static <T> @Nullable ChunkResult<T> awaitResult(CompletableFuture<ChunkResult<T>> future, long waitMillis) {
         try {
-            return future.get();
+            return future.get(waitMillis, TimeUnit.MILLISECONDS);
+        } catch (TimeoutException exception) {
+            return null;
         } catch (InterruptedException exception) {
-            // get is interruptible, so cancelling the search also stops the wait
-            Thread.currentThread().interrupt();
-            throw new CancellationException("Locate search interrupted while waiting for a chunk");
+            throw interrupted();
         } catch (ExecutionException exception) {
             throw new CompletionException(exception.getCause());
         }
+    }
+
+    private static CancellationException interrupted() {
+        Thread.currentThread().interrupt();
+        return new CancellationException("Locate search interrupted while waiting for a chunk");
     }
 }

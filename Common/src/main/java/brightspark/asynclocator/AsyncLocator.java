@@ -1,5 +1,6 @@
 package brightspark.asynclocator;
 
+import brightspark.asynclocator.LocateChunkLoader.ChunkTimeoutException;
 import brightspark.asynclocator.logic.PendingMaps;
 import brightspark.asynclocator.platform.Services;
 import com.mojang.datafixers.util.Pair;
@@ -156,11 +157,21 @@ public class AsyncLocator {
     }
 
     public static boolean isStoppedOrCancelled(Throwable throwable) {
-        while (throwable instanceof CompletionException || throwable instanceof ExecutionException) {
-            if (throwable.getCause() == null) return false;
+        Throwable cause = unwrap(throwable);
+        return cause instanceof ExecutorStoppedException || cause instanceof CancellationException;
+    }
+
+    public static boolean isTimedOut(Throwable throwable) {
+        Throwable cause = unwrap(throwable);
+        return cause instanceof TimeoutException || cause instanceof ChunkTimeoutException;
+    }
+
+    public static Throwable unwrap(Throwable throwable) {
+        while ((throwable instanceof CompletionException || throwable instanceof ExecutionException)
+                && throwable.getCause() != null) {
             throwable = throwable.getCause();
         }
-        return throwable instanceof ExecutorStoppedException || throwable instanceof CancellationException;
+        return throwable;
     }
 
     public static boolean isLevelActive(ServerLevel level) {
@@ -370,6 +381,9 @@ public class AsyncLocator {
             completableFuture.complete(foundPos);
         } catch (CancellationException exception) {
             completableFuture.completeExceptionally(exception);
+        } catch (ChunkTimeoutException exception) {
+            ALConstants.logWarn("Gave up locating {} around {}: {}", structureTag, pos, exception.getMessage());
+            completableFuture.completeExceptionally(exception);
         } catch (Throwable t) {
             ALConstants.logError(t, "Exception while locating {} around {}", structureTag, pos);
             completableFuture.completeExceptionally(t);
@@ -403,6 +417,9 @@ public class AsyncLocator {
             }
             completableFuture.complete(foundPair);
         } catch (CancellationException exception) {
+            completableFuture.completeExceptionally(exception);
+        } catch (ChunkTimeoutException exception) {
+            ALConstants.logWarn("Gave up locating {} around {}: {}", structureSet, pos, exception.getMessage());
             completableFuture.completeExceptionally(exception);
         } catch (Throwable t) {
             ALConstants.logError(t, "Exception while locating {} around {}", structureSet, pos);

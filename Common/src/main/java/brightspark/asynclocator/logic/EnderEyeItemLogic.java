@@ -5,7 +5,6 @@ import brightspark.asynclocator.AsyncLocator;
 import brightspark.asynclocator.AsyncLocator.LocateTask;
 import brightspark.asynclocator.platform.Services;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import net.minecraft.advancements.CriteriaTriggers;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -62,9 +61,9 @@ public class EnderEyeItemLogic {
             return;
         }
 
-        if (throwable instanceof TimeoutException) {
+        if (throwable != null && AsyncLocator.isTimedOut(throwable)) {
             ALConstants.logWarn(
-                    "EyeOfEnder locate timed out after {}s, refunding item and removing entity", timeoutSeconds);
+                    "EyeOfEnder locate timed out (limit {}s), refunding item and removing entity", timeoutSeconds);
             locateTask.cancel();
             refundAndDiscard(level, player, eyeOfEnder);
             return;

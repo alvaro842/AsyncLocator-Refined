@@ -106,7 +106,10 @@ public class DolphinSwimToTreasureGoalMixin {
                 return;
             }
             if (throwable != null) {
-                ALConstants.logError(throwable, "Dolphin treasure locate failed");
+
+                if (!AsyncLocator.isTimedOut(throwable)) {
+                    ALConstants.logError(throwable, "Dolphin treasure locate failed");
+                }
                 pos = null;
             }
             handleLocationFound(level, pos);

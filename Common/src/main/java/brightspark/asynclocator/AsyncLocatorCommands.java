@@ -56,7 +56,9 @@ public final class AsyncLocatorCommands {
                                         + status.chunkLoads().retried()
                                         + " retried, "
                                         + status.chunkLoads().fallbacks()
-                                        + " fallback")
+                                        + " fallback, "
+                                        + status.chunkLoads().slow()
+                                        + " slow")
                                 .withStyle(ChatFormatting.WHITE)),
                 false);
         return 1;

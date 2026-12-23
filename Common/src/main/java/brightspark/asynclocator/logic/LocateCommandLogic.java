@@ -36,6 +36,9 @@ public class LocateCommandLogic {
                     stopwatch.stop();
                     if (throwable != null && AsyncLocator.isStoppedOrCancelled(throwable)) {
                         ALConstants.logDebug("/locate structure stopped for {}", structureResult.asPrintable());
+                    } else if (throwable != null && AsyncLocator.isTimedOut(throwable)) {
+                        sourceStack.sendFailure(Component.literal("The server is too busy to locate "
+                                + structureResult.asPrintable() + " right now, try again later"));
                     } else if (throwable != null) {
                         ALConstants.logError(
                                 throwable, "/locate structure failed for {}", structureResult.asPrintable());
