@@ -19,6 +19,9 @@ public class AsyncLocatorConfigFabric {
     private static final int DEFAULT_BIOME_RADIUS = 6400;
     private static final int MIN_BIOME_RADIUS = 1600;
     private static final int MAX_BIOME_RADIUS = 12800;
+    private static final int DEFAULT_EYE_OF_ENDER_TIMEOUT_SECONDS = 120;
+    private static final int MIN_EYE_OF_ENDER_TIMEOUT_SECONDS = 10;
+    private static final int MAX_EYE_OF_ENDER_TIMEOUT_SECONDS = 1800;
 
     @Config(
             value = "maxConcurrentLocates",
@@ -43,6 +46,17 @@ public class AsyncLocatorConfigFabric {
 			It is not recommended to change the value unless you want to test something or have some issue.
 			""", min = MIN_BIOME_RADIUS, max = MAX_BIOME_RADIUS)
     public static int BIOME_SEARCH_RADIUS = DEFAULT_BIOME_RADIUS;
+
+    @Config(
+            value = "eyeOfEnderTimeoutSeconds",
+            comment = """
+			Seconds a thrown eye of ender waits for its search before it is refunded.
+			Time spent queued is not counted.
+			Raise it if the eye times out.
+			""",
+            min = MIN_EYE_OF_ENDER_TIMEOUT_SECONDS,
+            max = MAX_EYE_OF_ENDER_TIMEOUT_SECONDS)
+    public static int EYE_OF_ENDER_TIMEOUT_SECONDS = DEFAULT_EYE_OF_ENDER_TIMEOUT_SECONDS;
 
     @Config(value = "removeMerchantInvalidMapOffer", comment = """
 			When a merchant's treasure map offer ends up not finding a feature location,
@@ -89,6 +103,7 @@ public class AsyncLocatorConfigFabric {
             int maxConcurrentLocates,
             int maxQueuedLocates,
             int biomeSearchRadius,
+            int eyeOfEnderTimeoutSeconds,
             boolean removeOffer,
             boolean dolphinTreasureEnabled,
             boolean eyeOfEnderEnabled,
@@ -102,6 +117,7 @@ public class AsyncLocatorConfigFabric {
         MAX_CONCURRENT_LOCATES = DEFAULT_MAX_CONCURRENT_LOCATES;
         MAX_QUEUED_LOCATES = DEFAULT_MAX_QUEUED_LOCATES;
         BIOME_SEARCH_RADIUS = DEFAULT_BIOME_RADIUS;
+        EYE_OF_ENDER_TIMEOUT_SECONDS = DEFAULT_EYE_OF_ENDER_TIMEOUT_SECONDS;
         REMOVE_OFFER = false;
         FeatureToggles.DOLPHIN_TREASURE_ENABLED = true;
         FeatureToggles.EYE_OF_ENDER_ENABLED = true;
@@ -116,6 +132,7 @@ public class AsyncLocatorConfigFabric {
                 MAX_CONCURRENT_LOCATES,
                 MAX_QUEUED_LOCATES,
                 BIOME_SEARCH_RADIUS,
+                EYE_OF_ENDER_TIMEOUT_SECONDS,
                 REMOVE_OFFER,
                 FeatureToggles.DOLPHIN_TREASURE_ENABLED,
                 FeatureToggles.EYE_OF_ENDER_ENABLED,
@@ -129,6 +146,7 @@ public class AsyncLocatorConfigFabric {
         MAX_CONCURRENT_LOCATES = state.maxConcurrentLocates();
         MAX_QUEUED_LOCATES = state.maxQueuedLocates();
         BIOME_SEARCH_RADIUS = state.biomeSearchRadius();
+        EYE_OF_ENDER_TIMEOUT_SECONDS = state.eyeOfEnderTimeoutSeconds();
         REMOVE_OFFER = state.removeOffer();
         FeatureToggles.DOLPHIN_TREASURE_ENABLED = state.dolphinTreasureEnabled();
         FeatureToggles.EYE_OF_ENDER_ENABLED = state.eyeOfEnderEnabled();
@@ -213,6 +231,14 @@ public class AsyncLocatorConfigFabric {
         }
         if (BIOME_SEARCH_RADIUS > MAX_BIOME_RADIUS || BIOME_SEARCH_RADIUS < MIN_BIOME_RADIUS) {
             throw invalidRange("biomeSearchRadius", BIOME_SEARCH_RADIUS, MIN_BIOME_RADIUS, MAX_BIOME_RADIUS);
+        }
+        if (EYE_OF_ENDER_TIMEOUT_SECONDS > MAX_EYE_OF_ENDER_TIMEOUT_SECONDS
+                || EYE_OF_ENDER_TIMEOUT_SECONDS < MIN_EYE_OF_ENDER_TIMEOUT_SECONDS) {
+            throw invalidRange(
+                    "eyeOfEnderTimeoutSeconds",
+                    EYE_OF_ENDER_TIMEOUT_SECONDS,
+                    MIN_EYE_OF_ENDER_TIMEOUT_SECONDS,
+                    MAX_EYE_OF_ENDER_TIMEOUT_SECONDS);
         }
         return missingEntries;
     }

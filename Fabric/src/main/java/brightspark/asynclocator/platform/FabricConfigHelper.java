@@ -8,6 +8,7 @@ public class FabricConfigHelper implements ConfigHelper {
             int maxConcurrentLocates,
             int maxQueuedLocates,
             int biomeSearchRadius,
+            int eyeOfEnderTimeoutSeconds,
             boolean removeOffer,
             boolean dolphinTreasureEnabled,
             boolean eyeOfEnderEnabled,
@@ -27,6 +28,7 @@ public class FabricConfigHelper implements ConfigHelper {
                 AsyncLocatorConfigFabric.MAX_CONCURRENT_LOCATES,
                 AsyncLocatorConfigFabric.MAX_QUEUED_LOCATES,
                 AsyncLocatorConfigFabric.BIOME_SEARCH_RADIUS,
+                AsyncLocatorConfigFabric.EYE_OF_ENDER_TIMEOUT_SECONDS,
                 AsyncLocatorConfigFabric.REMOVE_OFFER,
                 AsyncLocatorConfigFabric.FeatureToggles.DOLPHIN_TREASURE_ENABLED,
                 AsyncLocatorConfigFabric.FeatureToggles.EYE_OF_ENDER_ENABLED,
@@ -49,6 +51,11 @@ public class FabricConfigHelper implements ConfigHelper {
     @Override
     public int biomeSearchRadius() {
         return snapshot.biomeSearchRadius();
+    }
+
+    @Override
+    public int eyeOfEnderTimeoutSeconds() {
+        return snapshot.eyeOfEnderTimeoutSeconds();
     }
 
     @Override

@@ -21,6 +21,11 @@ public class NeoForgeConfigHelper implements ConfigHelper {
     }
 
     @Override
+    public int eyeOfEnderTimeoutSeconds() {
+        return AsyncLocatorConfigNeoForge.EYE_OF_ENDER_TIMEOUT_SECONDS.get();
+    }
+
+    @Override
     public boolean removeOffer() {
         return AsyncLocatorConfigNeoForge.REMOVE_OFFER.get();
     }

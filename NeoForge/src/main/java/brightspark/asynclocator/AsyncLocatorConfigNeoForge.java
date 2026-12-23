@@ -21,11 +21,15 @@ public class AsyncLocatorConfigNeoForge {
     private static final int DEFAULT_BIOME_RADIUS = 6400;
     private static final int MIN_BIOME_RADIUS = 1600;
     private static final int MAX_BIOME_RADIUS = 12800;
+    private static final int DEFAULT_EYE_OF_ENDER_TIMEOUT_SECONDS = 120;
+    private static final int MIN_EYE_OF_ENDER_TIMEOUT_SECONDS = 10;
+    private static final int MAX_EYE_OF_ENDER_TIMEOUT_SECONDS = 1800;
 
     public static ModConfigSpec SPEC;
     public static ConfigValue<Integer> MAX_CONCURRENT_LOCATES;
     public static ConfigValue<Integer> MAX_QUEUED_LOCATES;
     public static ConfigValue<Integer> BIOME_SEARCH_RADIUS;
+    public static ConfigValue<Integer> EYE_OF_ENDER_TIMEOUT_SECONDS;
     public static ConfigValue<Boolean> REMOVE_OFFER;
 
     // Feature toggles
@@ -57,6 +61,15 @@ public class AsyncLocatorConfigNeoForge {
                         "The vanilla value is 6400.",
                         "It is not recommended to change the value unless you want to test something or have some issue.")
                 .defineInRange("biomeSearchRadius", DEFAULT_BIOME_RADIUS, MIN_BIOME_RADIUS, MAX_BIOME_RADIUS);
+        EYE_OF_ENDER_TIMEOUT_SECONDS = builder.comment(
+                        "Seconds a thrown eye of ender waits for its search before it is refunded.",
+                        "Time spent queued is not counted.",
+                        "Raise it if the eye times out.")
+                .defineInRange(
+                        "eyeOfEnderTimeoutSeconds",
+                        DEFAULT_EYE_OF_ENDER_TIMEOUT_SECONDS,
+                        MIN_EYE_OF_ENDER_TIMEOUT_SECONDS,
+                        MAX_EYE_OF_ENDER_TIMEOUT_SECONDS);
 
         REMOVE_OFFER = builder.comment(
                         "When a merchant's treasure map offer ends up not finding a feature location,",
@@ -146,6 +159,8 @@ public class AsyncLocatorConfigNeoForge {
         validateInteger(config, "maxConcurrentLocates", MIN_MAX_CONCURRENT_LOCATES, MAX_MAX_CONCURRENT_LOCATES);
         validateInteger(config, "maxQueuedLocates", MIN_MAX_QUEUED_LOCATES, MAX_MAX_QUEUED_LOCATES);
         validateInteger(config, "biomeSearchRadius", MIN_BIOME_RADIUS, MAX_BIOME_RADIUS);
+        validateInteger(
+                config, "eyeOfEnderTimeoutSeconds", MIN_EYE_OF_ENDER_TIMEOUT_SECONDS, MAX_EYE_OF_ENDER_TIMEOUT_SECONDS);
         validateBoolean(config, "removeMerchantInvalidMapOffer");
         validateBoolean(config, "Feature Toggles.dolphinTreasureEnabled");
         validateBoolean(config, "Feature Toggles.eyeOfEnderEnabled");

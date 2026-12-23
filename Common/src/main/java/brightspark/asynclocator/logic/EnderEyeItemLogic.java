@@ -3,6 +3,7 @@ package brightspark.asynclocator.logic;
 import brightspark.asynclocator.ALConstants;
 import brightspark.asynclocator.AsyncLocator;
 import brightspark.asynclocator.AsyncLocator.LocateTask;
+import brightspark.asynclocator.platform.Services;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import net.minecraft.advancements.CriteriaTriggers;
@@ -21,8 +22,6 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 public class EnderEyeItemLogic {
-    private static final long LOCATE_TIMEOUT_SECONDS = 60L;
-
     private EnderEyeItemLogic() {}
 
     /*
@@ -33,11 +32,12 @@ public class EnderEyeItemLogic {
     public static void locateAsync(ServerLevel level, Player player, EyeOfEnder eyeOfEnder, EnderEyeItem enderEyeItem) {
         ((EyeOfEnderData) eyeOfEnder).setLocateTaskOngoing(true);
 
+        int timeoutSeconds = Services.CONFIG.eyeOfEnderTimeoutSeconds();
         LocateTask<BlockPos> locateTask = AsyncLocator.locate(
                         level, StructureTags.EYE_OF_ENDER_LOCATED, player.blockPosition(), 100, false)
-                .withTimeout(LOCATE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
-        locateTask.handleOnServerThread((pos, throwable) ->
-                handleLocateResult(level, player, eyeOfEnder, enderEyeItem, locateTask, pos, throwable));
+                .withTimeout(timeoutSeconds, TimeUnit.SECONDS);
+        locateTask.handleOnServerThread((pos, throwable) -> handleLocateResult(
+                level, player, eyeOfEnder, enderEyeItem, locateTask, timeoutSeconds, pos, throwable));
     }
 
     private static void handleLocateResult(
@@ -46,6 +46,7 @@ public class EnderEyeItemLogic {
             EyeOfEnder eyeOfEnder,
             EnderEyeItem enderEyeItem,
             LocateTask<BlockPos> locateTask,
+            int timeoutSeconds,
             @Nullable BlockPos pos,
             @Nullable Throwable throwable) {
         if (!AsyncLocator.isLevelActive(level)) {
@@ -63,8 +64,7 @@ public class EnderEyeItemLogic {
 
         if (throwable instanceof TimeoutException) {
             ALConstants.logWarn(
-                    "EyeOfEnder locate timed out after {}s, refunding item and removing entity",
-                    LOCATE_TIMEOUT_SECONDS);
+                    "EyeOfEnder locate timed out after {}s, refunding item and removing entity", timeoutSeconds);
             locateTask.cancel();
             refundAndDiscard(level, player, eyeOfEnder);
             return;

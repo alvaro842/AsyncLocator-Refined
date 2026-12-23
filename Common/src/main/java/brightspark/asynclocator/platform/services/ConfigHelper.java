@@ -17,6 +17,11 @@ public interface ConfigHelper {
     int biomeSearchRadius();
 
     /**
+     * Seconds an eye of ender waits for its search (without counting time queued), before it is refunded.
+     */
+    int eyeOfEnderTimeoutSeconds();
+
+    /**
      * When a merchant's treasure map offer ends up not finding a feature location, whether the offer should be removed
      * or marked as out of stock.
      */
