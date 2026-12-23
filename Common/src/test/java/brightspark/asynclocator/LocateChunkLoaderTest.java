@@ -16,8 +16,9 @@ import org.junit.jupiter.api.Test;
 
 class LocateChunkLoaderTest {
     @Test
-    void chunkThatLostItsTicketIsRequestedAgain() {
+    void chunkThatLostItsTicketIsRequestedAgainAndCountedAsRetried() {
         AtomicInteger requests = new AtomicInteger();
+        LocateChunkLoader.Stats before = LocateChunkLoader.stats();
 
         String chunk = LocateChunkLoader.await(
                 () -> CompletableFuture.completedFuture(
@@ -28,13 +29,17 @@ class LocateChunkLoaderTest {
 
         assertEquals("chunk", chunk);
         assertEquals(2, requests.get());
+        LocateChunkLoader.Stats after = LocateChunkLoader.stats();
+        assertEquals(1, after.loaded() - before.loaded());
+        assertEquals(1, after.retried() - before.retried());
+        assertEquals(0, after.fallbacks() - before.fallbacks());
     }
 
     @Test
-    void slowChunkLoadKeepsRefreshingItsTicketWithoutUsingAttempts() {
+    void slowChunkLoadIsAwaitedWithoutUsingAttempts() {
         AtomicInteger requests = new AtomicInteger();
         CompletableFuture<ChunkResult<String>> load = new CompletableFuture<>();
-        CompletableFuture.delayedExecutor(LocateChunkLoader.TICKET_REFRESH_MILLIS * 4, TimeUnit.MILLISECONDS)
+        CompletableFuture.delayedExecutor(200, TimeUnit.MILLISECONDS)
                 .execute(() -> load.complete(ChunkResult.of("chunk")));
 
         String chunk = LocateChunkLoader.await(
@@ -45,12 +50,13 @@ class LocateChunkLoaderTest {
                 1);
 
         assertEquals("chunk", chunk);
-        assertTrue(requests.get() >= 2, "Expected the ticket to be refreshed while the chunk loads");
+        assertEquals(1, requests.get());
     }
 
     @Test
-    void chunkThatNeverLoadsFallsBackAfterMaxAttempts() {
+    void chunkThatNeverLoadsFallsBackAfterMaxAttemptsAndIsCounted() {
         AtomicInteger requests = new AtomicInteger();
+        LocateChunkLoader.Stats before = LocateChunkLoader.stats();
 
         String chunk = LocateChunkLoader.await(
                 () -> {
@@ -61,6 +67,9 @@ class LocateChunkLoaderTest {
 
         assertNull(chunk);
         assertEquals(3, requests.get());
+        LocateChunkLoader.Stats after = LocateChunkLoader.stats();
+        assertEquals(0, after.loaded() - before.loaded());
+        assertEquals(1, after.fallbacks() - before.fallbacks());
     }
 
     @Test

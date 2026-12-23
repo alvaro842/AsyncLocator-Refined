@@ -1,6 +1,8 @@
 package brightspark.asynclocator;
 
 import brightspark.asynclocator.gametest.AsyncLocatorNeoForgeGameTests;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.server.level.TicketType;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
@@ -10,10 +12,19 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
+import net.neoforged.neoforge.registries.DeferredRegister;
 
 @Mod(ALConstants.MOD_ID)
 public class AsyncLocatorModNeoForge {
+    private static final DeferredRegister<TicketType> TICKET_TYPES =
+            DeferredRegister.create(Registries.TICKET_TYPE, ALConstants.MOD_ID);
+
+    static {
+        TICKET_TYPES.register(LocateChunkTickets.ID.getPath(), () -> LocateChunkTickets.TICKET_TYPE);
+    }
+
     public AsyncLocatorModNeoForge(IEventBus modEventBus, ModContainer modContainer) {
+        TICKET_TYPES.register(modEventBus);
 
         modContainer.registerConfig(
                 ModConfig.Type.COMMON, AsyncLocatorConfigNeoForge.SPEC, ALConstants.MOD_ID + ".toml");

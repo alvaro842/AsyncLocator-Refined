@@ -2,6 +2,7 @@ package brightspark.asynclocator.gametest;
 
 import brightspark.asynclocator.AsyncLocator;
 import brightspark.asynclocator.LocateChunkLoader;
+import brightspark.asynclocator.LocateChunkTickets;
 import brightspark.asynclocator.logic.CommonLogic;
 import brightspark.asynclocator.logic.EnderEyeItemLogic;
 import brightspark.asynclocator.logic.EyeOfEnderData;
@@ -31,6 +32,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.TextColor;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BiomeTags;
 import net.minecraft.tags.StructureTags;
@@ -52,6 +54,7 @@ import net.minecraft.world.item.trading.MerchantOffer;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.TicketStorage;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.biome.MultiNoiseBiomeSource;
@@ -330,6 +333,8 @@ public final class AsyncLocatorGameTestLogic {
         AtomicBoolean requested = new AtomicBoolean();
         AtomicReference<ChunkAccess> loaded = new AtomicReference<>();
         AtomicBoolean offServerThread = new AtomicBoolean();
+        AtomicBoolean heldWhileSearching = new AtomicBoolean();
+        AtomicBoolean releasedAfterSearch = new AtomicBoolean();
         AsyncLocator.locateBiome(
                         level,
                         holder -> {
@@ -337,6 +342,9 @@ public final class AsyncLocatorGameTestLogic {
                                 offServerThread.set(!level.getServer().isSameThread());
                                 loaded.set(LocateChunkLoader.tryLoad(
                                         level, target.x, target.z, ChunkStatus.STRUCTURE_STARTS));
+                                heldWhileSearching.set(level.getServer()
+                                        .submit(() -> hasLocateTicket(level, target))
+                                        .join());
                             }
                             return true;
                         },
@@ -345,8 +353,11 @@ public final class AsyncLocatorGameTestLogic {
                         64,
                         32,
                         64)
-                .handleOnServerThread((pair, throwable) -> helper.assertTrue(
-                        throwable == null, Component.literal("Locate search failed while loading a chunk")));
+                .handleOnServerThread((pair, throwable) -> {
+                    helper.assertTrue(
+                            throwable == null, Component.literal("Locate search failed while loading a chunk"));
+                    releasedAfterSearch.set(!hasLocateTicket(level, target));
+                });
 
         helper.succeedWhen(() -> {
             ChunkAccess chunk = loaded.get();
@@ -355,7 +366,18 @@ public final class AsyncLocatorGameTestLogic {
             helper.assertTrue(
                     chunk.getPos().equals(target) && chunk.getPersistedStatus().isOrAfter(ChunkStatus.STRUCTURE_STARTS),
                     Component.literal("Expected the requested chunk with structure starts"));
+            helper.assertTrue(
+                    heldWhileSearching.get(),
+                    Component.literal("The search did not hold its chunk with an Async Locator ticket"));
+            helper.assertTrue(
+                    releasedAfterSearch.get(),
+                    Component.literal("The Async Locator ticket was still there after the search ended"));
         });
+    }
+
+    private static boolean hasLocateTicket(ServerLevel level, ChunkPos pos) {
+        return level.getDataStorage().computeIfAbsent(TicketStorage.TYPE).getTickets(pos.toLong()).stream()
+                .anyMatch(ticket -> ticket.getType() == LocateChunkTickets.TICKET_TYPE);
     }
 
     public static void mapPreviewColorsMatchVanilla(GameTestHelper helper) {

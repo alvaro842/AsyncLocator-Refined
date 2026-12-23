@@ -18,6 +18,7 @@
     "LocateCommandMixin",
     "MerchantMenuAccess",
     "MerchantOfferAccess",
+    "ServerChunkCacheInvoker",
     "ServerPlayerMixin",
     "SetComponentsFunctionMixin",
     "SetNameFunctionMixin",

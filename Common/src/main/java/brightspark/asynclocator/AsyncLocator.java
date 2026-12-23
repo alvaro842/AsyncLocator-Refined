@@ -33,7 +33,8 @@ public class AsyncLocator {
             int queuedLocates,
             int maxConcurrentLocates,
             int maxQueuedLocates,
-            int sharedLocates) {}
+            int sharedLocates,
+            LocateChunkLoader.Stats chunkLoads) {}
 
     public static final class ExecutorStoppedException extends RejectedExecutionException {
         ExecutorStoppedException() {
@@ -68,6 +69,8 @@ public class AsyncLocator {
             shutdownExecutorService();
             EXECUTOR_STOPPED = false;
             PendingMaps.reset();
+            LocateChunkTickets.reset();
+            LocateChunkLoader.resetStats();
 
             ALConstants.logInfo("Starting locating executor service with virtual threads (Java 21+)");
 
@@ -104,6 +107,7 @@ public class AsyncLocator {
             LOCATE_TASK_LIMITER = null;
             EXECUTOR_STOPPED = true;
             PendingMaps.reset();
+            LocateChunkTickets.reset();
             pendingLocates = List.copyOf(PENDING_LOCATES.values());
             PENDING_LOCATES.clear();
         }
@@ -146,7 +150,8 @@ public class AsyncLocator {
                     limiter.queued(),
                     limiter.maxConcurrent(),
                     limiter.maxQueued(),
-                    PENDING_LOCATES.size());
+                    PENDING_LOCATES.size(),
+                    LocateChunkLoader.stats());
         }
     }
 

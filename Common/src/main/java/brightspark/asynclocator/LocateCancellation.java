@@ -14,8 +14,12 @@ public final class LocateCancellation {
         try {
             return search.get();
         } finally {
-            if (previous == null) LOCATING.remove();
-            else LOCATING.set(previous);
+            if (previous == null) {
+                LOCATING.remove();
+                LocateChunkLoader.releaseHeldChunk();
+            } else {
+                LOCATING.set(previous);
+            }
         }
     }
 

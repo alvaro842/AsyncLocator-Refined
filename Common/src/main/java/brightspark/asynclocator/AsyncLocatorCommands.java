@@ -49,7 +49,14 @@ public final class AsyncLocatorCommands {
                                         + "/"
                                         + status.maxQueuedLocates()
                                         + ", shared searches "
-                                        + status.sharedLocates())
+                                        + status.sharedLocates()
+                                        + ", chunk loads: "
+                                        + status.chunkLoads().loaded()
+                                        + " async, "
+                                        + status.chunkLoads().retried()
+                                        + " retried, "
+                                        + status.chunkLoads().fallbacks()
+                                        + " fallback")
                                 .withStyle(ChatFormatting.WHITE)),
                 false);
         return 1;
