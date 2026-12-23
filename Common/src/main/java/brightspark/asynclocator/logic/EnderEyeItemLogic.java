@@ -69,6 +69,11 @@ public class EnderEyeItemLogic {
             refundAndDiscard(level, player, eyeOfEnder);
             return;
         }
+        if (throwable != null && AsyncLocator.isStoppedOrCancelled(throwable)) {
+            ALConstants.logDebug("EyeOfEnder locate stopped, refunding item and removing entity");
+            refundAndDiscard(level, player, eyeOfEnder);
+            return;
+        }
         if (throwable != null) {
             ALConstants.logError(throwable, "Exception while locating structure for EyeOfEnder");
             refundAndDiscard(level, player, eyeOfEnder);

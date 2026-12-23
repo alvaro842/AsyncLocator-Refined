@@ -34,7 +34,9 @@ public class LocateCommandLogic {
                 .handleOnServerThread((pair, throwable) -> {
                     if (!AsyncLocator.isLevelActive(sourceStack.getLevel())) return;
                     stopwatch.stop();
-                    if (throwable != null) {
+                    if (throwable != null && AsyncLocator.isStoppedOrCancelled(throwable)) {
+                        ALConstants.logDebug("/locate structure stopped for {}", structureResult.asPrintable());
+                    } else if (throwable != null) {
                         ALConstants.logError(
                                 throwable, "/locate structure failed for {}", structureResult.asPrintable());
                         sourceStack.sendFailure(Component.literal(
@@ -76,7 +78,9 @@ public class LocateCommandLogic {
                 .handleOnServerThread((pair, throwable) -> {
                     if (!AsyncLocator.isLevelActive(sourceStack.getLevel())) return;
                     stopwatch.stop();
-                    if (throwable != null) {
+                    if (throwable != null && AsyncLocator.isStoppedOrCancelled(throwable)) {
+                        ALConstants.logDebug("/locate biome stopped for {}", biomeResult.asPrintable());
+                    } else if (throwable != null) {
                         ALConstants.logError(throwable, "/locate biome failed for {}", biomeResult.asPrintable());
                         sourceStack.sendFailure(Component.literal(
                                 "An unexpected error occurred while locating " + biomeResult.asPrintable()));

@@ -68,8 +68,7 @@ final class SharedLocate<T> {
 
         if (taskToCancel != null) taskToCancel.cancel();
         started.cancel(false);
-        result.completeExceptionally(
-                new RejectedExecutionException("Async locator executor service has been shut down"));
+        result.completeExceptionally(new AsyncLocator.ExecutorStoppedException());
     }
 
     private void complete(T value, Throwable throwable) {

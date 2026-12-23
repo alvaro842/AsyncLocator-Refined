@@ -7,7 +7,6 @@ import brightspark.asynclocator.platform.Services;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
-import java.util.concurrent.CancellationException;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.StructureTags;
@@ -102,7 +101,7 @@ public class DolphinSwimToTreasureGoalMixin {
                 ALConstants.logDebug("Ignoring completion from a replaced dolphin treasure locate task");
                 return;
             }
-            if (throwable instanceof CancellationException) {
+            if (throwable != null && AsyncLocator.isStoppedOrCancelled(throwable)) {
                 ALConstants.logDebug("Dolphin treasure locate task cancelled");
                 return;
             }

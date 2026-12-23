@@ -35,6 +35,12 @@ public class AsyncLocator {
             int maxQueuedLocates,
             int sharedLocates) {}
 
+    public static final class ExecutorStoppedException extends RejectedExecutionException {
+        ExecutorStoppedException() {
+            super("Async locator executor service has been shut down");
+        }
+    }
+
     /*
      * All executor state is guarded by the AsyncLocator.class monitor so
      * that a task submission can never race a concurrent shutdown
@@ -144,6 +150,14 @@ public class AsyncLocator {
         }
     }
 
+    public static boolean isStoppedOrCancelled(Throwable throwable) {
+        while (throwable instanceof CompletionException || throwable instanceof ExecutionException) {
+            if (throwable.getCause() == null) return false;
+            throwable = throwable.getCause();
+        }
+        return throwable instanceof ExecutorStoppedException || throwable instanceof CancellationException;
+    }
+
     public static boolean isLevelActive(ServerLevel level) {
         MinecraftServer server = level.getServer();
         return !server.isStopped() && server.getLevel(level.dimension()) == level;
@@ -166,9 +180,8 @@ public class AsyncLocator {
         synchronized (AsyncLocator.class) {
             if (LOCATING_EXECUTOR_SERVICE == null || LOCATING_EXECUTOR_SERVICE.isShutdown()) {
                 if (EXECUTOR_STOPPED) {
-                    ALConstants.logWarn("Locating executor service has been shut down - rejecting locate task");
-                    RejectedExecutionException exception =
-                            new RejectedExecutionException("Async locator executor service has been shut down");
+                    ALConstants.logDebug("Locating executor service has been shut down - rejecting locate task");
+                    RejectedExecutionException exception = new ExecutorStoppedException();
                     startedFuture.completeExceptionally(exception);
                     completableFuture.completeExceptionally(exception);
                     return CompletableFuture.completedFuture(null);
@@ -214,7 +227,7 @@ public class AsyncLocator {
         synchronized (AsyncLocator.class) {
             if (RESULT_EXECUTOR_SERVICE == null) {
                 if (EXECUTOR_STOPPED) {
-                    throw new RejectedExecutionException("Async locator executor service has been shut down");
+                    throw new ExecutorStoppedException();
                 }
                 ALConstants.logWarn("Locating executor service not initialized yet: creating lazily");
                 setupExecutorService();
